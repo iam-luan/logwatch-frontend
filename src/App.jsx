@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   createLog, deleteLog, getAlerts, getLogs, getStats, getTimeline,
-  markAlertRead, patchLog, updateLog, getCollectors, exportLogsTxt
+  markAlertRead, patchLog, updateLog, getCollectors, exportLogsTxt, generateDemoEvent
 } from "./api";
 
 const demoLogs = [
@@ -22,6 +22,8 @@ const demoTimeline = Array.from({ length: 12 }, (_, i) => ({
   hora: `${String(i*2).padStart(2,"0")}:00`,
   INFO: 18+i*2, WARNING: 5+(i%4), ERROR: 3+(i%3), CRITICAL: i%3
 }));
+
+const demoMode = new URLSearchParams(window.location.search).get("demo") === "1";
 
 const levelMeta = {
   INFO: { label: "Informações", cls: "info" },
@@ -72,6 +74,14 @@ export default function App() {
 
   const load = useCallback(async () => {
     try {
+      if (demoMode) {
+        try {
+          await generateDemoEvent();
+        } catch (error) {
+          if (error.response?.status !== 429) throw error;
+        }
+      }
+
       const [s, l, a, t, c] = await Promise.all([
         getStats(), getLogs({ nivel: level !== "ALL" ? level : undefined, keyword: query || undefined }), getAlerts(false), getTimeline(range), getCollectors()
       ]);
@@ -137,7 +147,7 @@ export default function App() {
       {notice && <div className="notice">{notice}<button onClick={() => setNotice("")}>×</button></div>}
 
       {view === "overview" && <>
-        <section className="hero"><div><span className="live-pill"><i/> LIVE MONITORING</span><h2>Saúde das aplicações</h2><p>Uma visão operacional dos eventos, erros e alertas coletados pelo sistema.</p></div><div className="range"><button className={range===1?"selected":""} onClick={()=>setRange(1)}>1h</button><button className={range===6?"selected":""} onClick={()=>setRange(6)}>6h</button><button className={range===24?"selected":""} onClick={()=>setRange(24)}>24h</button></div></section>
+        <section className="hero"><div><span className="live-pill"><i/> {demoMode ? "DEMONSTRA??O AUTOM?TICA" : "LIVE MONITORING"}</span><h2>Saúde das aplicações</h2><p>Uma visão operacional dos eventos, erros e alertas coletados pelo sistema.</p></div><div className="range"><button className={range===1?"selected":""} onClick={()=>setRange(1)}>1h</button><button className={range===6?"selected":""} onClick={()=>setRange(6)}>6h</button><button className={range===24?"selected":""} onClick={()=>setRange(24)}>24h</button></div></section>
         <section className="metrics">
           {[["TOTAL","Todos os eventos",counts.total,"total"],["INFO","Informativos",counts.INFO,"info"],["WARNING","Atenção",counts.WARNING,"warning"],["ERROR","Erros",counts.ERROR,"error"],["CRITICAL","Críticos",counts.CRITICAL,"critical"]].map(([k,l,v,c]) => <button key={k} className={`metric ${c}`} onClick={()=>{setLevel(k==="TOTAL"?"ALL":k);setView("logs")}}><span>{l}</span><strong>{v}</strong><small>{k === "TOTAL" ? "eventos coletados" : "último período"}</small></button>)}
         </section>

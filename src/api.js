@@ -2,7 +2,7 @@ import axios from "axios";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-export const api = axios.create({ baseURL: API_BASE_URL, timeout: 8000, headers: { "Content-Type": "application/json" } });
+export const api = axios.create({ baseURL: API_BASE_URL, timeout: 60000, headers: { "Content-Type": "application/json" } });
 
 export const getLogs = (params = {}) => api.get("/api/logs", { params }).then(r => r.data);
 export const getStats = () => api.get("/api/stats").then(r => r.data);
@@ -20,3 +20,5 @@ export const healthCheck = () => api.get("/api/health").then(r => r.data);
 
 export const getCollectors = () => api.get("/api/collectors").then(r => r.data);
 export const exportLogsTxt = (params = {}) => { const qs = new URLSearchParams(Object.entries(params).filter(([,v]) => v !== undefined && v !== "")).toString(); return `${API_BASE_URL}/api/logs/export.txt${qs ? `?${qs}` : ""}`; };
+
+export const generateDemoEvent = () => api.post("/api/demo/tick").then(r => r.data);
