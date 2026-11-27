@@ -161,7 +161,7 @@ export default function App() {
       {notice && <div className="notice">{notice}<button onClick={() => setNotice("")}>×</button></div>}
 
       {view === "overview" && <>
-        <section className="hero"><div><span className="live-pill"><i/> {demoMode ? "DEMONSTRAÇÃO AUTOMÁTICA" : "LIVE MONITORING"}</span><h2>Saúde das aplicações</h2><p>Uma visão operacional dos eventos, erros e alertas coletados pelo sistema.</p></div><div className="range"><button className={range===1?"selected":""} onClick={()=>setRange(1)}>1h</button><button className={range===6?"selected":""} onClick={()=>setRange(6)}>6h</button><button className={range===24?"selected":""} onClick={()=>setRange(24)}>24h</button></div></section>
+        <section className="hero"><div><span className="live-pill"><i/> {demoMode ? "DEMONSTRAÇÃO AUTOMÁTICA" : "LIVE MONITORING"}</span><h2>Saúde das aplicações</h2><p>Uma visão operacional dos eventos, erros e alertas coletados pelo sistema.</p></div><div className="range"><button className={range===1?"selected":""} onClick={()=>setRange(1)}>1h</button><button className={range===6?"selected":""} onClick={()=>setRange(6)}>6h</button><button className={range===12?"selected":""} onClick={()=>setRange(12)}>12h</button><button className={range===24?"selected":""} onClick={()=>setRange(24)}>24h</button></div></section>
         <section className="metrics">
           {[["TOTAL","Todos os eventos",counts.total,"total","▦"],["INFO","Informativos",counts.INFO,"info","ⓘ"],["WARNING","Atenção",counts.WARNING,"warning","⚠"],["ERROR","Erros",counts.ERROR,"error","↗"],["CRITICAL","Críticos",counts.CRITICAL,"critical","✦"]].map(([k,l,v,c,icon]) => <button key={k} className={`metric ${c}`} onClick={()=>{setLevel(k==="TOTAL"?"ALL":k);setView("logs")}}><span className="metric-icon" aria-hidden="true">{icon}</span><span className="metric-label">{l}</span><strong>{v}</strong><small>{k === "TOTAL" ? "eventos coletados" : "último período"}</small><span className="metric-accent" aria-hidden="true"/></button>)}
         </section>
@@ -189,5 +189,181 @@ export default function App() {
 function AlertItem({alert,onRead,expanded}) { return <div className={`alert-item ${String(alert.nivel||"WARNING").toLowerCase()} ${expanded?"expanded":""}`}><div className="alert-dot"/><div className="alert-body"><div><strong>{alert.componente || "Sistema"}</strong><span>{timeAgo(alert.created_at || alert.timestamp)}</span></div><p>{alert.descricao || alert.mensagem}</p>{expanded&&<small>Evento detectado automaticamente pelo motor de análise.</small>}</div><button onClick={()=>onRead(alert.id)}>Resolver</button></div> }
 function Empty({text}) { return <div className="empty"><span>✓</span>{text}</div> }
 function LogTable({logs,onSelect}) { return <div className="table-wrap"><table><thead><tr><th>Severidade</th><th>Horário</th><th>Serviço</th><th>Mensagem</th><th>HTTP</th><th>Status</th><th>Latência</th></tr></thead><tbody>{logs.map((l,i)=><tr key={l.id ?? i} onClick={()=>onSelect(l)}><td><span className={`level ${String(l.nivel||"INFO").toLowerCase()}`}>{l.nivel||"INFO"}</span></td><td className="muted">{formatDate(l.timestamp || l.data_hora || new Date())}</td><td><strong>{l.componente||l.component||"—"}</strong></td><td className="message">{l.mensagem||l.message||"—"}</td><td><code>{l.metodo_http||l.metodo||"—"}</code></td><td><span className={`status-code s${String(l.status_code||200)[0]}`}>{l.status_code||200}</span></td><td className="muted">{l.duracao_ms ? `${l.duracao_ms} ms` : "—"}</td></tr>)}</tbody></table>{!logs.length&&<Empty text="Nenhum evento corresponde aos filtros"/>}</div> }
-function Timeline({data}) { const max=Math.max(1,...data.flatMap(d=>[d.INFO||0,d.WARNING||0,d.ERROR||0,d.CRITICAL||0])); return <div className="timeline"><div className="bars">{data.map((d,i)=><div className="bar-group" key={i}><div className="stack" title={`${d.hora||d.time}: ${["INFO","WARNING","ERROR","CRITICAL"].map(k=>`${k} ${d[k]||0}`).join(" · ")}`}>{["INFO","WARNING","ERROR","CRITICAL"].map(k=><div key={k} className={`bar ${k.toLowerCase()}`} style={{height:`${Math.max(3,((d[k]||0)/max)*100)}%`}}/>)}</div><span>{d.hora||d.time||i}</span></div>)}</div></div> }
+function Timeline({data}) {
+  const levels = ["INFO", "WARNING", "ERROR", "CRITICAL"];
+  const chartData = Array.isArray(data) ? data : [];
+
+  const width = 920;
+  const height = 270;
+  const left = 48;
+  const right = 16;
+  const top = 18;
+  const bottom = 38;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+
+  const totals = chartData.map(d =>
+    levels.reduce((sum, level) =>
+      sum + Math.max(0, Number(d[level]) || 0), 0)
+  );
+
+  const maxTotal = Math.max(1, ...totals);
+  const xAt = i => chartData.length <= 1
+    ? left + plotWidth / 2
+    : left + (i / (chartData.length - 1)) * plotWidth;
+  const yAt = value =>
+    top + plotHeight - (value / maxTotal) * plotHeight;
+
+  // Curvas suaves para evitar o aspecto de polígonos rígidos
+  const smoothPath = (points, move = true) => {
+    if (!points.length) return "";
+
+    let path = `${move ? "M" : "L"} ${points[0][0]} ${points[0][1]}`;
+
+    if (points.length === 2) {
+      return path + ` L ${points[1][0]} ${points[1][1]}`;
+    }
+
+    for (let i = 0; i < points.length - 1; i++) {
+      const previous = points[Math.max(0, i - 1)];
+      const current = points[i];
+      const next = points[i + 1];
+      const following = points[Math.min(points.length - 1, i + 2)];
+
+      const cp1x = current[0] + (next[0] - previous[0]) / 6;
+      const cp1y = current[1] + (next[1] - previous[1]) / 6;
+      const cp2x = next[0] - (following[0] - current[0]) / 6;
+      const cp2y = next[1] - (following[1] - current[1]) / 6;
+
+      path += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${next[0]} ${next[1]}`;
+    }
+
+    return path;
+  };
+
+  let lower = chartData.map(() => 0);
+
+  const areas = levels.map(level => {
+    const upper = chartData.map((d, i) =>
+      lower[i] + Math.max(0, Number(d[level]) || 0)
+    );
+
+    const upperPoints = upper.map((value, i) =>
+      [xAt(i), yAt(value)]
+    );
+
+    const lowerPoints = lower.map((value, i) =>
+      [xAt(i), yAt(value)]
+    ).reverse();
+
+    const path = chartData.length
+      ? `${smoothPath(upperPoints)} ${smoothPath(lowerPoints, false)} Z`
+      : "";
+
+    lower = upper;
+    return {level, path};
+  });
+
+  const totalPoints = totals.map((value, i) =>
+    [xAt(i), yAt(value)]
+  );
+
+  const totalPath = smoothPath(totalPoints);
+  const labelStep = Math.max(1, Math.ceil(chartData.length / 6));
+
+  return (
+    <div className="timeline-chart">
+      <div className="timeline-chart-inner">
+        <svg
+          className="timeline-svg"
+          viewBox={`0 0 ${width} ${height}`}
+          role="img"
+          aria-label="Volume de eventos por severidade e total ao longo do tempo"
+        >
+          <defs>
+            <linearGradient id="area-info" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#75adff" stopOpacity=".82" />
+              <stop offset="100%" stopColor="#397bd8" stopOpacity=".32" />
+            </linearGradient>
+            <linearGradient id="area-warning" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ffdc82" stopOpacity=".88" />
+              <stop offset="100%" stopColor="#c58d27" stopOpacity=".38" />
+            </linearGradient>
+            <linearGradient id="area-error" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ffad83" stopOpacity=".9" />
+              <stop offset="100%" stopColor="#d65e38" stopOpacity=".42" />
+            </linearGradient>
+            <linearGradient id="area-critical" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ff8797" stopOpacity=".92" />
+              <stop offset="100%" stopColor="#c93650" stopOpacity=".48" />
+            </linearGradient>
+          </defs>
+
+          {[0, .25, .5, .75, 1].map((fraction, i) => {
+            const y = yAt(maxTotal * fraction);
+            return (
+              <g key={i}>
+                <line
+                  x1={left}
+                  x2={width - right}
+                  y1={y}
+                  y2={y}
+                  className="timeline-grid-line"
+                />
+                <text x={left - 10} y={y + 4} className="timeline-y-label">
+                  {Math.round(maxTotal * fraction)}
+                </text>
+              </g>
+            );
+          })}
+
+          {areas.map(({level, path}) => (
+            <path
+              key={level}
+              d={path}
+              fill={`url(#area-${level.toLowerCase()})`}
+              className={`timeline-area ${level.toLowerCase()}`}
+            />
+          ))}
+
+          {chartData.length > 1 && (
+            <path d={totalPath} className="timeline-total-line" />
+          )}
+
+          {totalPoints.map(([x, y], i) => (
+            <circle
+              key={`total-${i}`}
+              cx={x}
+              cy={y}
+              r="3.5"
+              className="timeline-total-point"
+            >
+              <title>
+                {`${chartData[i].hora || chartData[i].time || i} · Total: ${totals[i]} · ${levels.map(level => `${level}: ${Number(chartData[i][level]) || 0}`).join(" · ")}`}
+              </title>
+            </circle>
+          ))}
+
+          {chartData.map((d, i) => {
+            if (i !== 0 && i !== chartData.length - 1 && i % labelStep !== 0) {
+              return null;
+            }
+
+            return (
+              <text
+                key={`label-${i}`}
+                x={xAt(i)}
+                y={height - 9}
+                textAnchor="middle"
+                className="timeline-x-label"
+              >
+                {d.hora || d.time || i}
+              </text>
+            );
+          })}
+        </svg>
+      </div>
+    </div>
+  );
+}
 
