@@ -484,3 +484,27 @@
 .collector-status.offline{color:var(--red)}
 .collector-status.offline i{background:var(--red)}
 .collector-card>strong small{display:block;font-size:9px;text-align:right;color:var(--muted);font-weight:500}
+
+/* ===== MANUAL REFRESH FEEDBACK ===== */
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  font-size: 20px;
+  transition: background .2s ease, color .2s ease, border-color .2s ease;
+}
+.icon-btn:hover:not(:disabled) {
+  color: var(--blue);
+  border-color: #405a78;
+  background: #182536;
+}
+.icon-btn:disabled {
+  cursor: wait;
+  opacity: .75;
+}
+.icon-btn.is-loading {
+  color: var(--blue);
+  animation: logwatch-refresh-spin .8s linear infinite;
+}
+@keyframes logwatch-refresh-spin {
+  to { transform: rotate(360deg); }
+}

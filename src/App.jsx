@@ -72,29 +72,77 @@ export default function App() {
   const [showCreate, setShowCreate] = useState(false);
   const [newLog, setNewLog] = useState({ nivel:"INFO", componente:"api-gateway", mensagem:"", endpoint:"/api/", metodo:"GET", status_code:200, duracao_ms:0 });
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (manual = false) => {
+    if (manual) setLoading(true);
+
     try {
-      if (demoMode) {
+      if (demoMode && !manual) {
         try {
           await generateDemoEvent();
         } catch (error) {
-          if (error.response?.status !== 429) throw error;
+          if (error.response?.status !== 429) {
+            console.warn("Falha ao gerar evento de demonstração:", error);
+          }
         }
       }
 
-      const [s, l, a, t, c] = await Promise.all([
-        getStats(), getLogs({ nivel: level !== "ALL" ? level : undefined, keyword: query || undefined }), getAlerts(false), getTimeline(range), getCollectors()
+      const results = await Promise.allSettled([
+        getStats(),
+        getLogs({ nivel: level !== "ALL" ? level : undefined, keyword: query || undefined }),
+        getAlerts(false),
+        getTimeline(range),
+        getCollectors()
       ]);
-      setStats(s); setLogs(normalizeLogs(l)); setAlerts(normalizeAlerts(a)); setTimeline(normalizeTimeline(t)); setCollectors(Array.isArray(c) ? c : (c?.collectors || [])); setConnected(true); setLastSync(new Date());
-    } catch (e) {
+
+      const [statsResult, logsResult, alertsResult, timelineResult, collectorsResult] = results;
+      const failures = results.filter(result => result.status === "rejected");
+
+      if (statsResult.status === "fulfilled") setStats(statsResult.value);
+      if (logsResult.status === "fulfilled") setLogs(normalizeLogs(logsResult.value));
+      if (alertsResult.status === "fulfilled") setAlerts(normalizeAlerts(alertsResult.value));
+      if (timelineResult.status === "fulfilled") setTimeline(normalizeTimeline(timelineResult.value));
+
+      if (collectorsResult.status === "fulfilled") {
+        const data = collectorsResult.value;
+        setCollectors(Array.isArray(data) ? data : (data?.collectors || data?.value || []));
+      }
+
+      if (failures.length === 0) {
+        setConnected(true);
+        setLastSync(new Date());
+        if (manual) setNotice("Dados atualizados com sucesso.");
+      } else if (failures.length === results.length) {
+        setConnected(false);
+        if (manual) setNotice("Não foi possível atualizar os dados. A API está indisponível ou bloqueou as requisições.");
+      } else {
+        setConnected(false);
+        if (manual) {
+          setNotice(`${failures.length} de ${results.length} consultas falharam. As demais informações foram atualizadas.`);
+        }
+      }
+      if (failures.length === results.length) {
+        setStats(previous => previous || {
+          total_geral: demoLogs.length,
+          por_severidade: { INFO: 2, WARNING: 1, ERROR: 2, CRITICAL: 1 }
+        });
+        setLogs(previous => previous.length ? previous : demoLogs);
+        setAlerts(previous => previous.length ? previous : demoAlerts);
+        setTimeline(previous => previous.length ? previous : demoTimeline);
+      }
+    } catch (error) {
+      console.error("Falha ao atualizar o dashboard:", error);
       setConnected(false);
-      // O dashboard continua navegável para apresentação enquanto a API não estiver ligada.
-      setLogs(demoLogs); setAlerts(demoAlerts); setTimeline(demoTimeline); setCollectors([]);
-      setStats({ total_geral: demoLogs.length, por_severidade: { INFO: 2, WARNING:1, ERROR:2, CRITICAL:1 } });
-    } finally { setLoading(false); }
+      if (manual) setNotice("Não foi possível atualizar os dados. Verifique a conexão com a API.");
+    } finally {
+      setLoading(false);
+    }
   }, [level, query, range]);
 
-  useEffect(() => { load(); const id = setInterval(load, 10000); return () => clearInterval(id); }, [load]);
+  useEffect(() => {
+    load();
+    const id = setInterval(() => load(), 10000);
+    return () => clearInterval(id);
+  }, [load]);
 
   const counts = useMemo(() => countStats(stats, logs), [stats, logs]);
   const filteredLogs = useMemo(() => logs.filter(log => {
@@ -156,7 +204,7 @@ export default function App() {
       </button>
     </nav>
     <main className="content">
-      <header className="topbar"><div><div className="eyebrow">OBSERVABILIDADE / TCC</div><h1>{view === "overview" ? "Visão geral" : view === "logs" ? "Explorador de logs" : "Central de alertas"}</h1></div><div className="top-actions"><span className="sync">● Atualizado {timeAgo(lastSync)}</span><button className="icon-btn" onClick={() => load()} title="Atualizar">↻</button><button className="secondary" onClick={handleExportTxt}>↓ TXT</button><button className="primary" onClick={() => setShowCreate(true)}>＋ Novo log</button></div></header>
+      <header className="topbar"><div><div className="eyebrow">OBSERVABILIDADE / TCC</div><h1>{view === "overview" ? "Visão geral" : view === "logs" ? "Explorador de logs" : "Central de alertas"}</h1></div><div className="top-actions"><span className="sync">● Atualizado {timeAgo(lastSync)}</span><button className={`icon-btn ${loading ? "is-loading" : ""}`} onClick={() => load(true)} title={loading ? "Atualizando..." : "Atualizar"} aria-label="Atualizar dados" aria-busy={loading} disabled={loading}>{"\u21bb"}</button><button className="secondary" onClick={handleExportTxt}>↓ TXT</button><button className="primary" onClick={() => setShowCreate(true)}>＋ Novo log</button></div></header>
 
       {notice && <div className="notice">{notice}<button onClick={() => setNotice("")}>×</button></div>}
 
