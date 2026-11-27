@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   createLog, deleteLog, getAlerts, getLogs, getStats, getTimeline,
   markAlertRead, patchLog, updateLog, getCollectors, exportLogsTxt, generateDemoEvent
@@ -141,13 +141,27 @@ export default function App() {
       <div className="sidebar-bottom"><div className={`connection ${connected ? "up" : "down"}`}><i/> {connected ? "API + SQLite" : "API indisponível"}</div><small>{collectors.length ? `${collectors.length} coletor(es) ativo(s)` : "Aguardando coletor"}</small></div>
     </aside>
 
+    <nav className="mobile-nav" aria-label="Navegação principal">
+      <button className={view === "overview" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => setView("overview")}>
+        <span aria-hidden="true">▦</span>
+        <small>Visão geral</small>
+      </button>
+      <button className={view === "logs" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => setView("logs")}>
+        <span aria-hidden="true">≡</span>
+        <small>Logs</small>
+      </button>
+      <button className={view === "alerts" ? "mobile-nav-item active" : "mobile-nav-item"} onClick={() => setView("alerts")}>
+        <span className="mobile-nav-alert-icon" aria-hidden="true">♢{alerts.length > 0 && <b>{alerts.length}</b>}</span>
+        <small>Alertas</small>
+      </button>
+    </nav>
     <main className="content">
       <header className="topbar"><div><div className="eyebrow">OBSERVABILIDADE / TCC</div><h1>{view === "overview" ? "Visão geral" : view === "logs" ? "Explorador de logs" : "Central de alertas"}</h1></div><div className="top-actions"><span className="sync">● Atualizado {timeAgo(lastSync)}</span><button className="icon-btn" onClick={() => load()} title="Atualizar">↻</button><button className="secondary" onClick={handleExportTxt}>↓ TXT</button><button className="primary" onClick={() => setShowCreate(true)}>＋ Novo log</button></div></header>
 
       {notice && <div className="notice">{notice}<button onClick={() => setNotice("")}>×</button></div>}
 
       {view === "overview" && <>
-        <section className="hero"><div><span className="live-pill"><i/> {demoMode ? "DEMONSTRA??O AUTOM?TICA" : "LIVE MONITORING"}</span><h2>Saúde das aplicações</h2><p>Uma visão operacional dos eventos, erros e alertas coletados pelo sistema.</p></div><div className="range"><button className={range===1?"selected":""} onClick={()=>setRange(1)}>1h</button><button className={range===6?"selected":""} onClick={()=>setRange(6)}>6h</button><button className={range===24?"selected":""} onClick={()=>setRange(24)}>24h</button></div></section>
+        <section className="hero"><div><span className="live-pill"><i/> {demoMode ? "DEMONSTRAÇÃO AUTOMÁTICA" : "LIVE MONITORING"}</span><h2>Saúde das aplicações</h2><p>Uma visão operacional dos eventos, erros e alertas coletados pelo sistema.</p></div><div className="range"><button className={range===1?"selected":""} onClick={()=>setRange(1)}>1h</button><button className={range===6?"selected":""} onClick={()=>setRange(6)}>6h</button><button className={range===24?"selected":""} onClick={()=>setRange(24)}>24h</button></div></section>
         <section className="metrics">
           {[["TOTAL","Todos os eventos",counts.total,"total","▦"],["INFO","Informativos",counts.INFO,"info","ⓘ"],["WARNING","Atenção",counts.WARNING,"warning","⚠"],["ERROR","Erros",counts.ERROR,"error","↗"],["CRITICAL","Críticos",counts.CRITICAL,"critical","✦"]].map(([k,l,v,c,icon]) => <button key={k} className={`metric ${c}`} onClick={()=>{setLevel(k==="TOTAL"?"ALL":k);setView("logs")}}><span className="metric-icon" aria-hidden="true">{icon}</span><span className="metric-label">{l}</span><strong>{v}</strong><small>{k === "TOTAL" ? "eventos coletados" : "último período"}</small><span className="metric-accent" aria-hidden="true"/></button>)}
         </section>
