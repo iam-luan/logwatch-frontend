@@ -138,7 +138,7 @@ export default function App() {
         <button className={view === "logs" ? "nav active" : "nav"} onClick={() => setView("logs")}>≡ <span>Explorador de logs</span></button>
         <button className={view === "alerts" ? "nav active" : "nav"} onClick={() => setView("alerts")}>♢ <span>Alertas <b>{alerts.length}</b></span></button>
       </nav>
-      <div className="sidebar-bottom"><div className={`connection ${connected ? "up" : "down"}`}><i/> {connected ? "API + SQLite" : "API indisponível"}</div><small>{collectors.length ? `${collectors.length} coletor(es) ativo(s)` : "Aguardando coletor"}</small></div>
+      <div className="sidebar-bottom"><div className={`connection ${connected ? "up" : "down"}`}><i/> {connected ? "API + SQLite" : "API indisponível"}</div><small>{collectors.length ? `${collectors.filter(x => x.status === "online").length} online · ${collectors.filter(x => x.status === "offline").length} offline` : "Aguardando coletor"}</small></div>
     </aside>
 
     <nav className="mobile-nav" aria-label="Navegação principal">
@@ -166,7 +166,22 @@ export default function App() {
           {[["TOTAL","Todos os eventos",counts.total,"total","▦"],["INFO","Informativos",counts.INFO,"info","ⓘ"],["WARNING","Atenção",counts.WARNING,"warning","⚠"],["ERROR","Erros",counts.ERROR,"error","↗"],["CRITICAL","Críticos",counts.CRITICAL,"critical","✦"]].map(([k,l,v,c,icon]) => <button key={k} className={`metric ${c}`} onClick={()=>{setLevel(k==="TOTAL"?"ALL":k);setView("logs")}}><span className="metric-icon" aria-hidden="true">{icon}</span><span className="metric-label">{l}</span><strong>{v}</strong><small>{k === "TOTAL" ? "eventos coletados" : "último período"}</small><span className="metric-accent" aria-hidden="true"/></button>)}
         </section>
         <section className="collector-strip">
-          <div className="panel collector-card"><div><span className="eyebrow">COLETA</span><h3>Coletores conectados</h3><p>{collectors.length ? collectors.map(x => x.nome).join(" · ") : "Nenhum heartbeat recebido ainda"}</p></div><strong>{collectors.length}</strong></div>
+          <div className="panel collector-card">
+            <div>
+              <span className="eyebrow">COLETA</span>
+              <h3>Saúde dos coletores</h3>
+              {collectors.length ? (
+                <div className="collector-status-list">
+                  {collectors.map(x => (
+                    <span key={x.nome} className={`collector-status ${x.status === "online" ? "online" : "offline"}`}>
+                      <i />{x.nome}: {x.status === "online" ? "Online" : "Offline"}
+                    </span>
+                  ))}
+                </div>
+              ) : <p>Nenhum heartbeat recebido ainda</p>}
+            </div>
+            <strong>{collectors.filter(x => x.status === "online").length}<small> online</small></strong>
+          </div>
           <div className="panel collector-card"><div><span className="eyebrow">PERSISTÊNCIA</span><h3>SQLite</h3><p>Logs normalizados, alertas e eventos armazenados localmente.</p></div><strong>OK</strong></div>
         </section>
         <section className="grid-two"><div className="panel chart-panel"><div className="panel-head"><div><h3>Volume de eventos</h3><span>Distribuição por severidade</span></div><div className="legend">{Object.keys(levelMeta).map(k=><span key={k}><i className={levelMeta[k].cls}/>{k}</span>)}</div></div><Timeline data={timeline.length ? timeline : demoTimeline}/></div><div className="panel"><div className="panel-head"><div><h3>Alertas ativos</h3><span>Prioridade operacional</span></div><button className="link" onClick={()=>setView("alerts")}>Ver todos →</button></div><div className="alerts-list">{alerts.slice(0,4).map(a=><AlertItem key={a.id} alert={a} onRead={handleRead}/>)}{!alerts.length && <Empty text="Nenhum alerta pendente"/>}</div></div></section>
